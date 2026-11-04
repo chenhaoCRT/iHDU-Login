@@ -222,6 +222,7 @@ def detect_user_agent() -> str:
 def infer_ipv4_address() -> Optional[str]:
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
+        sock.settimeout(3)
         sock.connect(("223.5.5.5", 80))
         return sock.getsockname()[0]
     except OSError:
@@ -467,8 +468,14 @@ class IHDUClient:
     def watch(self, interval: int) -> None:
         while True:
             try:
-                if self.is_online():
-                    print(f"[{time.strftime('%H:%M:%S')}] {summarize_status({'error': 'ok', 'user_name': self.username, 'online_ip': self.ip})}")
+                try:
+                    payload = self.status()
+                except Exception:
+                    payload = {}
+                if payload.get("error") == "ok":
+                    if payload.get("online_ip"):
+                        self.ip = payload["online_ip"]
+                    print(f"[{time.strftime('%H:%M:%S')}] {summarize_status(payload)}")
                 else:
                     print(f"[{time.strftime('%H:%M:%S')}] 当前离线，开始尝试重连……")
                     result = self.login()
@@ -494,8 +501,8 @@ def main() -> int:
     username = ""
     password = ""
     if args.command in {"login", "watch"}:
-        username = args.username or input("请输入校园网账号: ").strip()
-        password = args.password or getpass.getpass("请输入校园网密码: ").strip()
+        username = (args.username or os.environ.get("IHDU_USERNAME") or input("请输入校园网账号: ")).strip()
+        password = (args.password or os.environ.get("IHDU_PASSWORD") or getpass.getpass("请输入校园网密码: ")).strip()
         if not username or not password:
             raise SystemExit("账号或密码为空，无法继续登录。")
 

@@ -63,6 +63,54 @@ python ihdu_cli.py --username 你的学号 --password 你的密码 watch --inter
 
 按 `Ctrl + C` 随时停止。
 
+## 开机自启（Linux · systemd）
+
+在服务器 / 开发板上部署守护服务，开机自动运行 `watch` 并掉线自动重登：
+
+1. 创建凭据文件（密码不进进程列表，只有 root 可读）：
+
+   ```bash
+   sudo install -d -m 700 /etc/ihdu
+   sudo tee /etc/ihdu/env >/dev/null <<EOF
+   IHDU_USERNAME=你的学号
+   IHDU_PASSWORD=你的密码
+EOF
+   sudo chmod 600 /etc/ihdu/env
+   ```
+
+2. 创建 `/etc/systemd/system/ihdu-watch.service`（按需修改用户名和路径）：
+
+   ```ini
+   [Unit]
+   Description=i-HDU campus network watch (auto re-login)
+   Wants=network-online.target
+   After=network-online.target
+
+   [Service]
+   Type=simple
+   User=你的用户名
+   WorkingDirectory=/path/to/iHDU-Login
+   EnvironmentFile=/etc/ihdu/env
+   Environment=PYTHONUNBUFFERED=1
+   ExecStart=/usr/bin/python3 /path/to/iHDU-Login/ihdu_cli.py watch
+   Restart=always
+   RestartSec=15
+   StandardOutput=append:/var/log/ihdu-watch.log
+   StandardError=append:/var/log/ihdu-watch.log
+
+   [Install]
+   WantedBy=multi-user.target
+   ```
+
+3. 启用并启动：
+
+   ```bash
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now ihdu-watch.service
+   ```
+
+常用命令：`systemctl status ihdu-watch` 看状态，`tail -f /var/log/ihdu-watch.log` 看日志。凭据放在环境变量里，也支持 `IHDU_USERNAME` / `IHDU_PASSWORD` 直接传入 `login` / `watch` 命令。
+
 ## 常见问题
 
 **Q: 提示"未获取到本机 IP"**
